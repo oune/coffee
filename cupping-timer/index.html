@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>커핑 시계</title>
+<meta name="description" content="SCA 커핑용 미니멀 타이머. 시작을 누르면 스톱워치와 4분 카운트다운이 함께 돌고, 브레이킹·스키밍·평가 시점을 알림음과 화면 전체 색 변화로 알려준다.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#111,#f5f5f5);--dim:light-dark(#6b6b6b,#a0a0a0);--line:light-dark(#e6e6e6,#333);--hot:#ff5a1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.alert{--bg:#ff5a1f;--ink:#111;--dim:#111;--line:#d9430d;--hot:#111}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.5 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;transition:background .2s}
+button{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:0 14px;border:0;border-radius:12px;background:none;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.3;cursor:default}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<style>
+main{min-height:100%;max-width:760px;margin:auto;padding:16px 24px 28px;display:flex;flex-direction:column}
+header{display:flex;align-items:center;margin-right:-14px}
+h1{font-size:16px;font-weight:600;margin-right:auto}
+header button{color:var(--dim);font-weight:500}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 0}
+#lab{font-size:20px;font-weight:600}
+#big{font-size:clamp(112px,30vw,232px);font-weight:600;line-height:1.1;letter-spacing:-.045em;white-space:nowrap}
+#watch{font-size:28px;line-height:56px;color:var(--dim)}
+#watch.now{font-size:44px;font-weight:700;color:var(--ink)}
+#bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:28px}
+#bar i{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+#bar b{display:block;height:100%;width:0;background:var(--ink)}
+#bar .now b{background:var(--hot)}
+#bar p{display:grid;line-height:1.4;margin-top:10px;font-size:15px;color:var(--dim)}
+#bar .now p{color:var(--ink);font-weight:600}
+.go{display:flex;gap:10px}
+.go button{flex:1;min-height:60px;font-size:18px;border-radius:16px}
+#start{background:var(--ink);color:var(--bg)}
+#reset{background:var(--line)}
+</style>
+<main>
+<header><h1>커핑 시계</h1><button id="snd" aria-pressed="true">소리 켬</button><button id="calc">계산기</button><button id="set">설정</button></header>
+<div class="mid"><p id="lab">경과 시간</p><div id="big">0:00</div><p id="watch">브레이킹까지 4:00</p><p id="say" class="sr" aria-live="assertive"></p></div>
+<div id="bar"></div>
+<div class="go"><button id="reset" hidden>초기화</button><button id="start">시작</button></div>
+</main>
+<style>
+dialog{margin:auto;width:min(400px,calc(100% - 32px));border:0;border-radius:20px;padding:24px;background:light-dark(#fff,#1c1c1c);color:light-dark(#111,#f5f5f5)}
+dialog::backdrop{background:#0008}
+dialog h2{font-size:20px;font-weight:700;margin-bottom:12px}
+.row{display:flex;align-items:center;min-height:60px;border-bottom:1px solid light-dark(#e6e6e6,#333)}
+.row>:first-child{margin-right:auto}
+.row output{width:56px;text-align:center;font-size:18px;font-weight:600}
+.row button{width:44px;padding:0;font-size:22px;background:light-dark(#f1f1f1,#2c2c2c)}
+input[type=range]{width:150px;height:44px;accent-color:#ff5a1f}
+dialog small{display:block;font-size:14px;color:light-dark(#6b6b6b,#a0a0a0);margin:14px 0}
+.num{display:flex;align-items:center;gap:8px;font-size:18px}
+.num input{width:120px;height:44px;padding:0 12px;border:0;border-radius:12px;background:light-dark(#f1f1f1,#2c2c2c);color:inherit;font-family:inherit;font-size:20px;font-weight:600;text-align:right}
+.num span{width:24px}
+.act{display:flex;gap:4px;margin-inline:-14px -0px}#close,#cclose{margin-left:auto;background:light-dark(#111,#f5f5f5);color:light-dark(#fff,#111);padding:0 22px}
+/* 화면이 낮으면 줄 간격을 줄이고, 스크롤해도 완료 버튼은 항상 보이게 */
+dialog{overscroll-behavior:contain;padding-bottom:0}
+.act{position:sticky;bottom:0;padding-bottom:20px;background:light-dark(#fff,#1c1c1c)}
+@media(max-height:760px){dialog{padding-top:16px}.act{padding-bottom:14px}.row{min-height:50px}dialog small{margin:8px 0}}
+</style>
+<dialog id="dlg" aria-labelledby="dh"><h2 id="dh">설정</h2><div id="rows"></div>
+<small id="cuphint"></small>
+<div class="row"><span id="chl">시작·정지음</span><button id="chime" aria-labelledby="chl" aria-pressed="true" style="width:56px;font-size:16px">켬</button></div>
+<div class="row"><label for="vol">음량</label><input id="vol" type="range" min="10" max="100"></div>
+<small id="hint"></small>
+<div class="act"><button id="test">소리 테스트</button><button id="def">기본값</button><button id="close">완료</button></div></dialog>
+<dialog id="cdlg" aria-labelledby="ch"><h2 id="ch">원두·물 계산기</h2>
+<div class="row"><label for="water">물</label><div class="num"><input id="water" type="number" inputmode="decimal" min="0" step="any"><span>ml</span></div></div>
+<div class="row"><label for="dose">원두</label><div class="num"><input id="dose" type="number" inputmode="decimal" min="0" step="any"><span>g</span></div></div>
+<small>한쪽을 입력하면 다른 쪽이 계산됩니다. SCA 커핑 기준인 물 150ml당 원두 8.25g입니다.</small>
+<div class="act"><button id="cclose">완료</button></div></dialog>
+<script>{
+const $=i=>document.getElementById(i),B=document.body,DEF=[0,240,300,480],N=['','브레이킹','스키밍','평가'];
+let T=[...DEF],snd=true,vol=80,t0=0,base=0,step=0,until=0,flash=0,word='',stage=false,cups=1,gap=30,chime=true,cup=0;
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},
+save=()=>{try{localStorage.setItem('cup-set',JSON.stringify({T,snd,vol,cups,gap,chime}));localStorage.setItem('cup-run',JSON.stringify({t0,base}))}catch{}};
+const s=load('cup-set');if(s&&Array.isArray(s.T)&&s.T.length===4)({T,snd,vol,cups=1,gap=30,chime=true}=s);
+const el=()=>(base+(t0?Date.now()-t0:0))/1000,f=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+const at=e=>{let k=0;for(let i=1;i<4;i++)if(e>=T[i])k=i;return k},idle=()=>!t0&&!base,
+/* 지금까지 시작한 샘플 번호(0부터). 샘플 j는 j×간격 초에 시작한다 */
+cupAt=e=>Math.min(cups-1,Math.floor(e/gap));
+const r=load('cup-run');if(r&&(r.t0||r.base)&&Date.now()-(r.t0||Date.now())<36e5){t0=r.t0;base=r.base;step=at(el());cup=cupAt(el())}
+
+/* 모든 알림을 시작할 때 오디오 시계에 미리 예약한다. 탭이 뒤에 있어도 늦지 않는다 */
+let ac,out,bus,lock;
+const gain=()=>{if(out)out.gain.value=snd?vol/100:0};
+const audio=()=>{if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return Promise.reject();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}ac=new C();out=ac.createGain();out.connect(ac.destination);gain()}return ac.resume()};
+const tone=(w,hz,len,g=.7)=>{const o=ac.createOscillator(),a=ac.createGain();o.type='triangle';o.frequency.value=hz;a.gain.setValueAtTime(0,w);a.gain.linearRampToValueAtTime(g,w+.01);a.gain.setValueAtTime(g,w+len*.6);a.gain.linearRampToValueAtTime(0,w+len);o.connect(a).connect(bus);o.start(w);o.stop(w+len+.02)};
+const ring=(i,w)=>{for(let k=0;k<3;k++){const q=w+k*.95;if(i===1)for(let j=0;j<3;j++)tone(q+j*.2,1320,.14);else if(i===2){tone(q,784,.28);tone(q+.3,1175,.34)}else{tone(q,1047,.7);tone(q,1319,.7,.3)}}};
+const cue=w=>{tone(w,1175,.15);tone(w+.2,1568,.35)};
+const beep=up=>{if(!chime)return;const w=ac.currentTime+.03;tone(w,up?1047:1568,.09);tone(w+.14,up?1568:1047,.09)};
+const clear=()=>{if(bus)bus.disconnect();if(ac){bus=ac.createGain();bus.connect(out)}};
+const plan=()=>{clear();if(!ac||!t0)return;const e=el(),n=ac.currentTime;for(let i=1;i<4;i++){const d=T[i]-e;if(d>.05)ring(i,n+d);for(const c of[3,2,1])if(d>c)tone(n+d-c,880,.07,.4)}for(let j=1;j<cups;j++){const d=j*gap-e;if(d>.05)cue(n+d)}};
+const unlock=()=>audio().then(plan).catch(()=>{});
+const awake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{}};
+
+const put=(i,x)=>{if($(i).textContent!==x)$(i).textContent=x};
+/* 화면 색은 3초만, 단계 이름은 15초 동안 보여준다. 샘플 시작은 더 짧다 */
+const calm=()=>{until=flash=0;word='';stage=false;B.classList.remove('alert');put('say','')};
+const show=(w,color,ms)=>{word=w;B.classList.add('alert');flash=Date.now()+color;until=Date.now()+ms;put('say',w)};
+const alarm=()=>{show(N[step],3000,15000);stage=true;try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch{}};
+const pour=()=>{if(until&&stage)return;show('샘플 '+(cup+1)+' 시작',1500,Math.min(5000,gap*600));try{navigator.vibrate&&navigator.vibrate(200)}catch{}};
+$('bar').innerHTML=[1,2,3].map(i=>`<div><i><b></b></i><p><span>${N[i]}</span><span></span></p></div>`).join('');
+const seg=[...$('bar').children];
+const tick=()=>{const e=el(),k=at(e),j=cupAt(e);
+if(t0&&j!==cup){cup=j;if(e-j*gap<5)pour()}
+if(t0&&k!==step){step=k;if(e-T[k]<15)alarm()}
+if(flash&&Date.now()>flash){flash=0;B.classList.remove('alert')}
+if(until&&Date.now()>until)calm();
+const c=k<3?Math.ceil(T[k+1]-e):0,next=k<3?N[k+1]+'까지':'';
+put('lab',idle()?cups>1?`샘플 ${cups}개 · ${gap}초 간격`:'경과 시간':!t0?'정지됨':j<cups-1?`샘플 ${j+2}까지 ${f(Math.ceil((j+1)*gap-e))}`:'경과 시간');put('big',f(e));
+put('watch',until?word:k<3?next+' '+f(c):'평가 중');$('watch').className=until?'now':'';
+seg.forEach((d,i)=>{d.className=!idle()&&i===k?'now':'';d.querySelector('b').style.width=Math.min(100,Math.max(0,(e-T[i])/(T[i+1]-T[i])*100))+'%';const t=d.querySelector('p').lastChild,v=f(T[i+1]);if(t.textContent!==v)t.textContent=v});
+document.title=idle()?'커핑 시계':until?word:k<3?f(c)+' '+N[k+1]:'평가 중'};
+const ui=()=>{const q=idle();put('start',t0?'정지':q?'시작':'계속');$('reset').hidden=!!t0||q;put('snd',snd?'소리 켬':'소리 끔');$('snd').setAttribute('aria-pressed',snd);$('vol').value=vol;$('def').disabled=!q;
+put('hint',q?'브레이킹은 SCA 기준 3~5분 안에서 조절됩니다.':'시간은 초기화한 뒤 바꿀 수 있습니다.');
+const row=(i,name,val,d,unit,off)=>`<div class="row"><span>${name}</span><button id="m${i}" data-i="${i}" data-d="${-d}" aria-label="${name} ${d}${unit} 줄이기" ${off?'disabled':''}>−</button><output>${val}</output><button id="p${i}" data-i="${i}" data-d="${d}" aria-label="${name} ${d}${unit} 늘리기" ${off?'disabled':''}>+</button></div>`;
+$('rows').innerHTML=[1,2,3].map(i=>row(i,N[i],f(T[i]),15,'초',!q)).join('')+row('c','샘플 수',cups+'개',1,'개',!q)+row('g','샘플 간격',gap+'초',5,'초',!q||cups<2);
+const last=(cups-1)*gap;put('cuphint',cups<2?'샘플을 2개 이상으로 하면 간격마다 다음 샘플을 시작하라는 소리가 울립니다.':`마지막 샘플은 ${f(last)}에 시작합니다.`+(last>=T[1]?' 첫 샘플 브레이킹보다 늦으니 간격이나 개수를 줄여 보세요.':' 브레이킹·스키밍·평가 시간은 첫 샘플 기준입니다.'));
+put('chime',chime?'켬':'끔');$('chime').setAttribute('aria-pressed',chime);tick()};
+
+$('start').onclick=()=>{if(t0){base+=Date.now()-t0;t0=0;clear();calm();audio().then(()=>{if(!t0)clear();beep(false)}).catch(()=>{});try{lock&&lock.release()}catch{}}else{const first=!base;if(first)step=cup=0;t0=Date.now();audio().then(()=>{plan();beep(true)}).catch(()=>{});awake();if(first&&cups>1)pour()}save();ui()};
+$('reset').onclick=()=>{base=0;step=cup=0;calm();save();ui();$('start').focus()};
+$('rows').onclick=e=>{const b=e.target.closest('button');if(!b||!idle())return;const D=+b.dataset.d;
+if(b.dataset.i==='c')cups=Math.min(20,Math.max(1,cups+D));else if(b.dataset.i==='g')gap=Math.min(300,Math.max(5,gap+D));else{const i=+b.dataset.i,lo=i===1?180:T[i-1]+15,hi=[0,300,600,1200][i];T[i]=Math.min(hi,Math.max(lo,T[i]+D));for(let j=i+1;j<4;j++)T[j]=Math.max(T[j],T[j-1]+15)}save();ui();$(b.id).focus()};
+$('snd').onclick=()=>{snd=!snd;gain();save();ui()};
+$('vol').oninput=e=>{vol=+e.target.value;gain();save()};
+$('chime').onclick=()=>{chime=!chime;save();ui()};
+$('def').onclick=()=>{T=[...DEF];cups=1;gap=30;chime=true;save();ui()};
+$('test').onclick=()=>audio().then(()=>{if(!bus)clear();ring(1,ac.currentTime+.05)}).catch(()=>{});
+$('set').onclick=()=>$('dlg').showModal();$('close').onclick=()=>$('dlg').close();
+for(const d of[$('dlg'),$('cdlg')])d.onclick=e=>{if(e.target===d)d.close()};
+/* SCA 커핑 비율: 물 150ml당 원두 8.25g */
+const G=8.25/150,link=(a,b,k,p)=>$(a).oninput=()=>{const v=parseFloat($(a).value);$(b).value=v>0?+(v*k).toFixed(p):''};
+$('water').value=150;$('dose').value=8.25;link('water','dose',G,2);link('dose','water',1/G,0);
+$('calc').onclick=()=>{$('cdlg').showModal();$('water').select()};$('cclose').onclick=()=>$('cdlg').close();
+document.querySelector('.mid').onclick=()=>{if(until){calm();tick()}};
+addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!document.querySelector('dialog[open]')&&!e.target.closest('button,input')){e.preventDefault();$('start').click()}});
+document.addEventListener('pointerdown',()=>{if(t0&&(!ac||ac.state!=='running'))unlock()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&t0){if(ac)unlock();awake();tick()}});
+ui();setInterval(tick,100);
+}</script>
+</body></html>
